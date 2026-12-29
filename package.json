@@ -1,0 +1,31 @@
+{
+  "//": "Dados do programa (este tipo de arquivo não aceita comentários em cada linha). Edite: version (número do instalador), productName (nome que aparece no Windows) e author (seu nome).",
+  "name": "converte-imagem",
+  "version": "1.0.0",
+  "description": "Converte Imagem",
+  "author": "Converte Imagem",
+  "main": "main.js",
+  "scripts": {
+    "build": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.meuapp.converteimagem",
+    "productName": "Converte Imagem",
+    "files": [
+      "main.js",
+      "index.html"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "ConverteImagem-Instalador-${version}.exe"
+    }
+  }
+}

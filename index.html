@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<!-- ============ CONVERTE IMAGEM - VERSÃO 7 ============ -->
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- NOME NA ABA DO NAVEGADOR: troque o texto na linha de baixo -->
+<title>Converte Imagem</title>
+
+<!-- ====================== STYLE ====================== -->
+<style>
+/* ---------- CORES (mude só aqui) ----------
+   Para consultar:
+   Azul-petróleo #0F6E73 | Azul #1D4ED8 | Roxo #6D28D9
+   Rosa #BE185D | Verde #15803D | Laranja #C2410C
+   Cinza-claro #EEF3F4 | Branco #FFFFFF | Preto #17252A */
+:root{
+  /* cor do fundo da página */
+  --fundo:#EEF3F4;
+  /* cor das caixas */
+  --caixa:#FFFFFF;
+  /* cor dos textos */
+  --texto:#17252A;
+  /* cor dos botões e do topo */
+  --principal:#0F6E73;
+  /* cor do texto dentro dos botões */
+  --texto-botao:#FFFFFF;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font-family:system-ui,Arial,sans-serif}
+main{max-width:520px;margin:auto;padding:20px}
+h1{color:var(--principal);margin:8px 0}
+.caixa{background:var(--caixa);border-radius:14px;padding:18px;margin-top:14px}
+/* área para escolher ou arrastar a imagem */
+.area{display:block;border:2px dashed var(--principal);border-radius:12px;padding:28px 12px;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.area:focus-within{outline:3px solid var(--principal)}
+.area input{position:absolute;opacity:0;width:1px;height:1px}
+select,button,.baixar{width:100%;font-size:1rem;padding:13px;margin-top:12px;border-radius:10px}
+select{border:1px solid var(--principal)}
+button,.baixar{display:block;border:0;background:var(--principal);color:var(--texto-botao);text-align:center;text-decoration:none;cursor:pointer;overflow-wrap:anywhere}
+button:disabled{opacity:.5;cursor:default}
+/* ---------- ABAS ---------- */
+nav{display:flex;gap:6px}
+nav button{font-size:.9rem;padding:11px 4px;background:var(--caixa);color:var(--principal)}
+nav button.ativa{background:var(--principal);color:var(--texto-botao)}
+[hidden]{display:none!important}
+input[type=range]{width:100%}
+/* xadrez que mostra o que está transparente */
+canvas.previa,img.previa{display:block;max-width:100%;margin:12px auto 0;touch-action:manipulation;
+  background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/20px 20px}
+</style>
+</head>
+<body>
+
+<!-- ====================== HTML ====================== -->
+<main>
+  <!-- TÍTULO DA PÁGINA: troque o texto na linha de baixo -->
+  <h1>Converte Imagem</h1>
+  <p>Sua imagem é convertida no seu aparelho e não é enviada para nenhum site.</p>
+
+  <!-- ABAS -->
+  <nav>
+    <button class="ativa" data-aba="aba-converter">Converter</button>
+    <button data-aba="aba-transp">Transparência</button>
+  </nav>
+
+  <!-- ABA 1: CONVERTER -->
+  <div class="caixa" id="aba-converter">
+    <label class="area">
+      <span id="nome">Toque para escolher a imagem (ou arraste até aqui)</span>
+      <input type="file" id="arquivo" accept="image/*,.jpg,.jpeg,.jfif,.png,.apng,.webp,.avif,.bmp,.gif,.ico,.cur,.svg,.heic,.heif,.tif,.tiff,.psd,.pdf">
+    </label>
+
+    <!-- PREVIEW da imagem escolhida -->
+    <img id="previaConv" class="previa" alt="Preview da imagem escolhida" style="max-height:320px" hidden>
+
+    <label for="formato"><p>Converter para</p></label>
+    <!-- LISTA "CONVERTER PARA" -->
+    <select id="formato">
+      <option value="jpg">JPG</option>
+      <option value="jfif">JFIF</option>
+      <option value="png">PNG</option>
+      <option value="apng">APNG</option>
+      <option value="webp">WEBP</option>
+      <option value="gif">GIF</option>
+      <option value="bmp">BMP</option>
+      <option value="ico">ICO (até 256 x 256)</option>
+      <option value="cur">CUR (até 256 x 256)</option>
+      <option value="svg">SVG</option>
+      <option value="tiff">TIFF</option>
+      <option value="psd">PSD</option>
+      <option value="pdf">PDF</option>
+    </select>
+
+    <button id="converter" disabled>Converter</button>
+    <p id="status" role="status"></p>
+    <div id="resultado"></div>
+  </div>
+
+  <!-- ABA 2: TRANSPARÊNCIA -->
+  <div class="caixa" id="aba-transp" hidden>
+    <label class="area">
+      <span>Toque para escolher a imagem</span>
+      <input type="file" id="arqTransp" accept="image/*,.jpg,.jpeg,.jfif,.png,.apng,.webp,.avif,.bmp,.gif,.ico,.cur,.svg,.heic,.heif,.tif,.tiff,.psd,.pdf">
+    </label>
+    <p id="statusTransp" role="status">Depois, toque na cor que deseja apagar.</p>
+    <canvas id="telaTransp" class="previa" hidden></canvas>
+    <label>Quanto apagar<input type="range" id="tolerancia" min="0" max="150" value="30"></label>
+    <label>Suavizar a borda<input type="range" id="suave" min="0" max="100" value="30"></label>
+    <p><label><input type="checkbox" id="toda"> Apagar essa cor na imagem toda</label></p>
+    <button id="desfazer">Desfazer</button>
+    <div id="resTransp"></div>
+  </div>
+</main>
+
+<!-- ====================== SCRIPT ====================== -->
+<script>
+/* ---------- BIBLIOTECAS (baixadas só quando precisa) ---------- */
+/* Leitor de PDF: troque o endereço abaixo só se quiser outra versão */
+const URL_PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+/* Ajudante do leitor de PDF: tem que ser a mesma versão da linha de cima */
+const URL_PDFWORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+/* Criador de GIF: troque o endereço abaixo só se quiser outra versão */
+const URL_GIF = "https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js";
+
+const $ = id => document.getElementById(id);
+let arquivo = null;
+
+/* ---------- ESCOLHER A IMAGEM ---------- */
+let vezPrevia = 0;
+async function escolher(f){
+  if(!f) return;
+  const minha = ++vezPrevia;
+  arquivo = f;
+  $("nome").textContent = f.name;
+  $("converter").disabled = true;
+  $("resultado").innerHTML = "";
+  $("previaConv").hidden = true;
+  $("status").textContent = "Abrindo a imagem...";
+  /* mostra o preview (no PDF, a primeira página) */
+  try{
+    const c = (await lerArquivo(f))[0];
+    if(minha!==vezPrevia) return;
+    $("previaConv").src = c.toDataURL("image/png");
+    $("previaConv").hidden = false;
+    $("status").textContent = "";
+  }catch(erro){
+    if(minha!==vezPrevia) return;
+    $("status").textContent = "Não foi possível mostrar o preview desse arquivo.";
+  }
+  $("converter").disabled = false;
+}
+$("arquivo").onchange = e => escolher(e.target.files[0]);
+/* arrastar e soltar (computador) */
+document.ondragover = e => e.preventDefault();
+document.ondrop = e => { e.preventDefault(); if(!$("arquivo").disabled) escolher(e.dataTransfer.files[0]); };
+
+/* ---------- CRIAR A "TELA" ONDE A IMAGEM É DESENHADA ---------- */
+function tela(w,h){
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  return c;
+}
+
+/* ---------- LER IMAGEM COMUM ---------- */
+async function lerImagem(f){
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.src = url;
+  try{ await img.decode(); } finally { URL.revokeObjectURL(url); }
+  /* alguns SVG não informam tamanho: usa 1024 */
+  const c = tela(img.naturalWidth||1024, img.naturalHeight||1024);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c;
+}
+
+/* ---------- LER PDF (cada página vira uma imagem) ---------- */
+async function lerPDF(f){
+  if(!window.pdfjsLib){
+    await new Promise((ok,erro)=>{
+      const s = document.createElement("script");
+      s.src = URL_PDFJS; s.onload = ok; s.onerror = erro;
+      document.head.appendChild(s);
+    });
+    pdfjsLib.GlobalWorkerOptions.workerSrc = URL_PDFWORKER;
+  }
+  /* isEvalSupported:false impede que um PDF execute código */
+  const pdf = await pdfjsLib.getDocument({data:await f.arrayBuffer(), isEvalSupported:false}).promise;
+  const telas = [];
+  for(let n=1; n<=pdf.numPages; n++){
+    $("status").textContent = "Lendo página " + n + " de " + pdf.numPages + "...";
+    const pagina = await pdf.getPage(n);
+    const v = pagina.getViewport({scale:2});
+    const c = tela(v.width, v.height);
+    await pagina.render({canvasContext:c.getContext("2d"), viewport:v}).promise;
+    telas.push(c);
+  }
+  return telas;
+}
+
+/* ---------- FORMATOS ESPECIAIS (baixados só quando precisa) ---------- */
+/* Fotos de iPhone (HEIC): troque o endereço abaixo só se quiser outra versão */
+const URL_HEIC = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
+/* TIFF: troque o endereço abaixo só se quiser outra versão */
+const URL_TIFF = "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js";
+/* Photoshop (PSD): troque o endereço abaixo só se quiser outra versão */
+const URL_PSD = "https://cdn.jsdelivr.net/npm/ag-psd@22.0.2/+esm";
+
+function carregarScript(url){
+  return new Promise((ok,erro)=>{
+    const s = document.createElement("script");
+    s.src = url; s.onload = ok; s.onerror = erro;
+    document.head.appendChild(s);
+  });
+}
+
+/* escolhe o leitor certo para cada tipo de arquivo (devolve uma lista de imagens) */
+async function lerArquivo(f){
+  const ext = f.name.split(".").pop().toLowerCase();
+  if(ext==="pdf") return lerPDF(f);
+  if(ext==="heic" || ext==="heif"){
+    if(!window.heic2any) await carregarScript(URL_HEIC);
+    const png = await heic2any({blob:f, toType:"image/png"});
+    return [await lerImagem([].concat(png)[0])];
+  }
+  if(ext==="tif" || ext==="tiff"){
+    if(!window.UTIF) await carregarScript(URL_TIFF);
+    const dados = await f.arrayBuffer();
+    return UTIF.decode(dados).filter(pg=>pg.t256).map(pg=>{
+      UTIF.decodeImage(dados,pg);
+      const c = tela(pg.width,pg.height);
+      c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(UTIF.toRGBA8(pg)),pg.width,pg.height),0,0);
+      return c;
+    });
+  }
+  if(ext==="psd"){
+    const {readPsd} = await import(URL_PSD);
+    return [readPsd(await f.arrayBuffer(), {skipLayerImageData:true, skipThumbnail:true}).canvas];
+  }
+  if(ext==="svg") return [await lerImagem(new Blob([f],{type:"image/svg+xml"}))];
+  return [await lerImagem(f)];
+}
+
+/* ---------- CRIAR TIFF (mantém a transparência) ---------- */
+function criarTIFF(c){
+  const w=c.width, h=c.height, p=c.getContext("2d").getImageData(0,0,w,h).data;
+  const campos=[[256,4,w],[257,4,h],[258,3,8],[259,3,1],[262,3,2],[273,4,0],[277,3,4],[278,4,h],[279,4,p.length],[338,3,2]];
+  const posBits = 8+2+campos.length*12+4, posDados = posBits+8;
+  const d = new DataView(new ArrayBuffer(posDados));
+  d.setUint16(0,0x4949); d.setUint16(2,42,true); d.setUint32(4,8,true);
+  d.setUint16(8,campos.length,true);
+  campos.forEach(([id,tipo,valor],i)=>{
+    const o=10+i*12;
+    d.setUint16(o,id,true); d.setUint16(o+2,tipo,true); d.setUint32(o+4,id===258?4:1,true);
+    if(id===258) d.setUint32(o+8,posBits,true);
+    else if(id===273) d.setUint32(o+8,posDados,true);
+    else if(tipo===3) d.setUint16(o+8,valor,true);
+    else d.setUint32(o+8,valor,true);
+  });
+  for(let k=0;k<4;k++) d.setUint16(posBits+k*2,8,true);
+  return new Blob([d,p],{type:"image/tiff"});
+}
+
+/* ---------- CRIAR CUR (cursor): igual ao ICO, só muda a marca ---------- */
+async function criarCUR(c){
+  const d = new Uint8Array(await (await criarICO(c)).arrayBuffer());
+  d[2]=2;                       /* 2 = cursor */
+  d[10]=0; d[11]=0; d[12]=0; d[13]=0; /* ponta do cursor no canto */
+  return new Blob([d],{type:"application/octet-stream"});
+}
+
+/* ---------- CRIAR SVG (a imagem vai dentro do arquivo) ---------- */
+function criarSVG(c){
+  const w=c.width, h=c.height;
+  return new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><image width="${w}" height="${h}" href="${c.toDataURL("image/png")}"/></svg>`],{type:"image/svg+xml"});
+}
+
+/* ---------- CRIAR PSD (Photoshop), precisa de internet ---------- */
+async function criarPSD(c){
+  const {writePsd} = await import(URL_PSD);
+  const dados = writePsd({width:c.width, height:c.height, canvas:c, children:[{name:"Imagem", canvas:c}]});
+  return new Blob([dados],{type:"application/octet-stream"});
+}
+
+/* ---------- FUNDO BRANCO (para JPG, BMP e PDF) ---------- */
+function fundoBranco(c){
+  const n = tela(c.width,c.height), x = n.getContext("2d");
+  x.fillStyle = "#FFFFFF";
+  x.fillRect(0,0,n.width,n.height);
+  x.drawImage(c,0,0);
+  return n;
+}
+
+/* ---------- SALVAR JPG, PNG e WEBP ---------- */
+function salvar(c,tipo){
+  return new Promise((ok,erro)=>c.toBlob(b=>{
+    if(b && b.type===tipo) ok(b);
+    else erro(new Error("Este navegador não consegue criar esse formato."));
+  }, tipo, 0.92));
+}
+
+/* ---------- CRIAR BMP ---------- */
+function criarBMP(c){
+  c = fundoBranco(c);
+  const w=c.width, h=c.height, p=c.getContext("2d").getImageData(0,0,w,h).data;
+  const linha = Math.ceil(w*3/4)*4, total = 54 + linha*h;
+  const d = new DataView(new ArrayBuffer(total));
+  d.setUint16(0,0x424D); d.setUint32(2,total,true); d.setUint32(10,54,true);
+  d.setUint32(14,40,true); d.setInt32(18,w,true); d.setInt32(22,h,true);
+  d.setUint16(26,1,true); d.setUint16(28,24,true); d.setUint32(34,linha*h,true);
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const i=(y*w+x)*4, o=54+(h-1-y)*linha+x*3;
+      d.setUint8(o,p[i+2]); d.setUint8(o+1,p[i+1]); d.setUint8(o+2,p[i]);
+    }
+  }
+  return new Blob([d],{type:"image/bmp"});
+}
+
+/* ---------- CRIAR ICO (quadrado, até 256) ---------- */
+async function criarICO(c){
+  const lado = Math.min(256, Math.max(c.width,c.height));
+  const e = lado / Math.max(c.width,c.height);
+  const q = tela(lado,lado);
+  q.getContext("2d").drawImage(c,(lado-c.width*e)/2,(lado-c.height*e)/2,c.width*e,c.height*e);
+  const png = await salvar(q,"image/png");
+  const d = new DataView(new ArrayBuffer(22));
+  d.setUint16(2,1,true); d.setUint16(4,1,true);
+  d.setUint8(6,lado%256); d.setUint8(7,lado%256);
+  d.setUint16(10,1,true); d.setUint16(12,32,true);
+  d.setUint32(14,png.size,true); d.setUint32(18,22,true);
+  return new Blob([d,png],{type:"image/x-icon"});
+}
+
+/* ---------- CRIAR GIF ---------- */
+async function criarGIF(c){
+  const {GIFEncoder,quantize,applyPalette} = await import(URL_GIF);
+  const w=c.width, h=c.height, dados=c.getContext("2d").getImageData(0,0,w,h).data;
+  const cores = quantize(dados,256,{format:"rgba4444",oneBitAlpha:true});
+  const indices = applyPalette(dados,cores,"rgba4444");
+  const t = cores.findIndex(cor=>cor[3]===0);
+  const gif = GIFEncoder();
+  gif.writeFrame(indices,w,h,{palette:cores, transparent:t>=0, transparentIndex:Math.max(t,0)});
+  gif.finish();
+  return new Blob([gif.bytes()],{type:"image/gif"});
+}
+
+/* ---------- CRIAR PDF (uma página por imagem) ---------- */
+async function criarPDF(telas){
+  const partes=[], posicoes=[];
+  let tamanho=0, num=2;
+  const juntar = x => { const b=new Blob([x]); partes.push(b); tamanho+=b.size; };
+  const objeto = (n,...conteudo) => {
+    posicoes[n]=tamanho; juntar(n+" 0 obj\n"); conteudo.forEach(juntar); juntar("\nendobj\n");
+  };
+  juntar("%PDF-1.4\n");
+  const paginas=[];
+  for(const original of telas){
+    const c = fundoBranco(original), jpg = await salvar(c,"image/jpeg");
+    const w=c.width*0.75, h=c.height*0.75, pag=++num, img=++num, des=++num;
+    const desenho = `q ${w} 0 0 ${h} 0 0 cm /I Do Q`;
+    paginas.push(pag+" 0 R");
+    objeto(pag,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/Resources<</XObject<</I ${img} 0 R>>>>/Contents ${des} 0 R>>`);
+    objeto(img,`<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.size}>>\nstream\n`,jpg,"\nendstream");
+    objeto(des,`<</Length ${desenho.length}>>\nstream\n${desenho}\nendstream`);
+  }
+  objeto(1,"<</Type/Catalog/Pages 2 0 R>>");
+  objeto(2,`<</Type/Pages/Kids[${paginas.join(" ")}]/Count ${paginas.length}>>`);
+  const inicio = tamanho;
+  juntar(`xref\n0 ${num+1}\n0000000000 65535 f \n`);
+  for(let n=1;n<=num;n++) juntar(String(posicoes[n]).padStart(10,"0")+" 00000 n \n");
+  juntar(`trailer\n<</Size ${num+1}/Root 1 0 R>>\nstartxref\n${inicio}\n%%EOF`);
+  return new Blob(partes,{type:"application/pdf"});
+}
+
+/* ---------- MOSTRAR O BOTÃO BAIXAR ---------- */
+function botaoBaixar(blob,nome,onde="resultado"){
+  const a = document.createElement("a");
+  a.className = "baixar";
+  a.href = URL.createObjectURL(blob);
+  a.download = nome;
+  a.textContent = "Baixar " + nome;
+  $(onde).appendChild(a);
+}
+
+/* ---------- BOTÃO CONVERTER ---------- */
+$("converter").onclick = async () => {
+  const formato = $("formato").value;
+  const travar = v => ["converter","arquivo","formato"].forEach(id=>$(id).disabled=v);
+  travar(true);
+  $("resultado").innerHTML = "";
+  $("status").textContent = "Convertendo...";
+  try{
+    const base = arquivo.name.replace(/\.[^.]+$/,"");
+    const telas = await lerArquivo(arquivo);
+    if(formato==="pdf"){
+      botaoBaixar(await criarPDF(telas), base+".pdf");
+    }else{
+      for(let i=0;i<telas.length;i++){
+        const c = telas[i];
+        let blob;
+        if(formato==="jpg") blob = await salvar(fundoBranco(c),"image/jpeg");
+        else if(formato==="png") blob = await salvar(c,"image/png");
+        else if(formato==="webp") blob = await salvar(c,"image/webp");
+        else if(formato==="bmp") blob = criarBMP(c);
+        else if(formato==="jfif") blob = new Blob([await salvar(fundoBranco(c),"image/jpeg")],{type:"application/octet-stream"});
+        else if(formato==="apng") blob = new Blob([await salvar(c,"image/png")],{type:"application/octet-stream"});
+        else if(formato==="cur") blob = await criarCUR(c);
+        else if(formato==="svg") blob = criarSVG(c);
+        else if(formato==="psd") blob = await criarPSD(c);
+        else if(formato==="tiff") blob = criarTIFF(c);
+        else if(formato==="ico") blob = await criarICO(c);
+        else blob = await criarGIF(c);
+        botaoBaixar(blob, base + (telas.length>1 ? "-pagina"+(i+1) : "") + "." + formato);
+      }
+    }
+    $("status").textContent = "Pronto!";
+  }catch(erro){
+    console.error(erro);
+    $("status").textContent = "Não foi possível converter. Confira o arquivo e a internet (PDF, GIF, HEIC, TIFF e PSD precisam dela) ou tente outro formato.";
+  }
+  travar(false);
+};
+
+/* ================= ABAS ================= */
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(o=>{
+    o.classList.toggle("ativa",o===b);
+    $(o.dataset.aba).hidden = o!==b;
+  });
+});
+/* arrastar e soltar vale só na aba Converter */
+document.ondrop = e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if($("aba-converter").hidden) abrirTransp(f);
+  else if(!$("arquivo").disabled) escolher(f);
+};
+const semExtensao = f => f.name.replace(/\.[^.]+$/,"");
+
+/* ================= TRANSPARÊNCIA ================= */
+const telaT = $("telaTransp"), ctxT = telaT.getContext("2d",{willReadFrequently:true});
+let original = null, ponto = null, nomeT = "", vez = 0;
+
+$("arqTransp").onchange = e => abrirTransp(e.target.files[0]);
+
+/* abre a imagem na aba Transparência (escolhendo ou arrastando) */
+async function abrirTransp(f){
+  if(!f) return;
+  try{
+    const c = (await lerArquivo(f))[0];
+    telaT.width = c.width; telaT.height = c.height;
+    ctxT.drawImage(c,0,0);
+    original = ctxT.getImageData(0,0,c.width,c.height);
+    ponto = null; nomeT = semExtensao(f); vez++;
+    telaT.hidden = false;
+    $("resTransp").innerHTML = "";
+    $("statusTransp").textContent = "Toque na cor que deseja apagar.";
+  }catch(erro){
+    $("statusTransp").textContent = "Não foi possível abrir essa imagem.";
+  }
+}
+
+/* guarda o ponto tocado */
+telaT.onclick = e => {
+  const r = telaT.getBoundingClientRect();
+  ponto = {
+    x: Math.min(telaT.width-1, Math.floor((e.clientX-r.left)*telaT.width/r.width)),
+    y: Math.min(telaT.height-1, Math.floor((e.clientY-r.top)*telaT.height/r.height))
+  };
+  apagar();
+};
+
+/* apaga a cor escolhida e limpa o "resíduo" da borda */
+function apagar(){
+  if(!ponto) return;
+  const w=original.width, h=original.height;
+  const nova = new ImageData(new Uint8ClampedArray(original.data),w,h), p = nova.data;
+  const inicio = ponto.y*w+ponto.x;
+  const cor = [p[inicio*4],p[inicio*4+1],p[inicio*4+2]];
+  const tol = +$("tolerancia").value, suave = +$("suave").value;
+  const visto = new Uint8Array(w*h);
+
+  /* trata um ponto; responde true se ele foi apagado ou suavizado */
+  function tratar(i){
+    const o=i*4;
+    const d=Math.max(Math.abs(p[o]-cor[0]),Math.abs(p[o+1]-cor[1]),Math.abs(p[o+2]-cor[2]));
+    if(d>tol+suave) return false;
+    const a = d<=tol ? 0 : (d-tol)/(suave||1);
+    /* tira da borda a mistura com a cor apagada */
+    if(a>0) for(let k=0;k<3;k++) p[o+k]=(p[o+k]-cor[k]*(1-a))/a;
+    p[o+3]=p[o+3]*a;
+    return true;
+  }
+
+  if($("toda").checked){
+    for(let i=0;i<w*h;i++) tratar(i);
+  }else{
+    /* só a área ligada ao ponto tocado (como a "varinha mágica") */
+    const fila=[inicio]; visto[inicio]=1;
+    while(fila.length){
+      const i=fila.pop();
+      if(!tratar(i)) continue;
+      const x=i%w;
+      for(const v of [x>0?i-1:-1, x<w-1?i+1:-1, i-w, i+w]){
+        if(v>=0 && v<w*h && !visto[v]){ visto[v]=1; fila.push(v); }
+      }
+    }
+  }
+  ctxT.putImageData(nova,0,0);
+  atualizarBaixar();
+}
+
+async function atualizarBaixar(){
+  const minha = ++vez;
+  const png = await salvar(telaT,"image/png");
+  if(minha!==vez) return;
+  $("resTransp").innerHTML = "";
+  botaoBaixar(png, nomeT+"-transparente.png", "resTransp");
+}
+$("tolerancia").onchange = $("suave").onchange = $("toda").onchange = apagar;
+
+$("desfazer").onclick = () => {
+  if(!original) return;
+  ponto = null; vez++;
+  ctxT.putImageData(original,0,0);
+  $("resTransp").innerHTML = "";
+};
+</script>
+</body>
+</html>
